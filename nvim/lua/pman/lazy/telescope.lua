@@ -1,24 +1,22 @@
 return {
     "nvim-telescope/telescope.nvim",
 
-    tag = "0.1.8",
+    tag = "v0.2.1",
 
     dependencies = {
-        "nvim-lua/plenary.nvim"
+        "nvim-lua/plenary.nvim",
+        {
+            "nvim-telescope/telescope-fzf-native.nvim",
+            build = "make",
+        },
     },
 
     config = function()
-        local previewers = require("telescope.previewers")
         require('telescope').setup({
           defaults = {
-            file_sorter = require("telescope.sorters").get_fzf_sorter,
             prompt_prefix = " >",
             color_devicons = true,
-
-            file_previewer = previewers.vim_buffer_cat.new,
-            grep_previewer = previewers.vim_buffer_vimgrep.new,
-            qflist_previewer = previewers.vim_buffer_qflist.new,
-            layout = "flex",
+            layout_strategy = "flex",
             layout_config = {
               bottom_pane = {
                 height = 25,
@@ -52,14 +50,14 @@ return {
           extensions = {
             fzf = {
               fuzzy = true, -- false will only do exact matching
-              override_generic_sorter = false, -- override the generic sorter
+              override_generic_sorter = true, -- override the generic sorter
               override_file_sorter = true, -- override the file sorter
               case_mode = "smart_case", -- or "ignore_case" or "respect_case"
             },
           },
         })
-
-        local builtin = require('telescope.builtin')
+        require('telescope').load_extension('fzf')
+        -- local builtin = require('telescope.builtin')
         -- vim.keymap.set('n', '<leader>pf', builtin.find_files, {})
         -- vim.keymap.set('n', '<C-p>', builtin.git_files, {})
         -- vim.keymap.set('n', '<leader>pws', function()

@@ -3,6 +3,8 @@ vim.g.mapleader = " "
 vim.keymap.set("v", "J", ":m '>+1<CR>gv=gv")
 vim.keymap.set("v", "K", ":m '<-2<CR>gv=gv")
 vim.keymap.set("n", "<leader>ff", vim.cmd.Ex)
+-- Stop visual paste from screwing up yank buffer
+vim.keymap.set('x', 'p', '"_dP')
 
 -- vim.keymap.set("n", "J", "mzJ`z")
 -- Nice Screen scrolling

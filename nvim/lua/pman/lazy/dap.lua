@@ -1,21 +1,6 @@
-vim.api.nvim_create_augroup("DapGroup", { clear = true })
-
 local function navigate(args)
-    local buffer = args.buf
-
-    local wid = nil
-    local win_ids = vim.api.nvim_list_wins() -- Get all window IDs
-    for _, win_id in ipairs(win_ids) do
-        local win_bufnr = vim.api.nvim_win_get_buf(win_id)
-        if win_bufnr == buffer then
-            wid = win_id
-        end
-    end
-
-    if wid == nil then
-        return
-    end
-
+    local wid = vim.fn.bufwinid(args.buf)
+    if wid == -1 then return end
     vim.schedule(function()
         if vim.api.nvim_win_is_valid(wid) then
             vim.api.nvim_set_current_win(wid)
@@ -27,7 +12,7 @@ local function create_nav_options(name)
     return {
         group = "DapGroup",
         pattern = string.format("*%s*", name),
-        callback = navigate
+        callback = navigate,
     }
 end
 
@@ -37,110 +22,88 @@ return {
         lazy = false,
         config = function()
             local dap = require("dap")
-            dap.set_log_level("DEBUG")
 
-            vim.keymap.set("n", "<F8>", dap.continue, { desc = "Debug: Continue" })
-            vim.keymap.set("n", "<F10>", dap.step_over, { desc = "Debug: Step Over" })
-            vim.keymap.set("n", "<F11>", dap.step_into, { desc = "Debug: Step Into" })
-            vim.keymap.set("n", "<F12>", dap.step_out, { desc = "Debug: Step Out" })
+            vim.keymap.set("n", "<F8>",  dap.continue,          { desc = "Debug: Continue" })
+            vim.keymap.set("n", "<F10>", dap.step_over,         { desc = "Debug: Step Over" })
+            vim.keymap.set("n", "<F11>", dap.step_into,         { desc = "Debug: Step Into" })
+            vim.keymap.set("n", "<F12>", dap.step_out,          { desc = "Debug: Step Out" })
             vim.keymap.set("n", "<leader>b", dap.toggle_breakpoint, { desc = "Debug: Toggle Breakpoint" })
-        end
+        end,
     },
-
 
     {
         "rcarriga/nvim-dap-ui",
         dependencies = { "mfussenegger/nvim-dap", "nvim-neotest/nvim-nio" },
         config = function()
-            local dap = require("dap")
+            local dap   = require("dap")
             local dapui = require("dapui")
-            local function layout(name)
+
+            -- Create augroup here so it's tied to plugin load, not module eval
+            vim.api.nvim_create_augroup("DapGroup", { clear = true })
+
+            local function make_layout(name)
                 return {
-                    elements = {
-                        { id = name },
-                    },
-                    enter = true,
-                    size = 40,
+                    elements = { { id = name } },
+                    enter    = true,
+                    size     = 40,
                     position = "right",
                 }
             end
-            local name_to_layout = {
-                repl = { layout = layout("repl"), index = 0 },
-                stacks = { layout = layout("stacks"), index = 0 },
-                scopes = { layout = layout("scopes"), index = 0 },
-                console = { layout = layout("console"), index = 0 },
-                watches = { layout = layout("watches"), index = 0 },
-                breakpoints = { layout = layout("breakpoints"), index = 0 },
-            }
+
+            local panel_names = { "repl", "stacks", "scopes", "console", "watches", "breakpoints" }
+            local name_to_index = {}
             local layouts = {}
 
-            for name, config in pairs(name_to_layout) do
-                table.insert(layouts, config.layout)
-                name_to_layout[name].index = #layouts
+            for _, name in ipairs(panel_names) do
+                table.insert(layouts, make_layout(name))
+                name_to_index[name] = #layouts
             end
 
-            local function toggle_debug_ui(name)
+            local function toggle_panel(name)
                 dapui.close()
-                local layout_config = name_to_layout[name]
-
-                if layout_config == nil then
-                    error(string.format("bad name: %s", name))
+                local idx = name_to_index[name]
+                if not idx then
+                    vim.notify("Unknown DAP panel: " .. name, vim.log.levels.ERROR)
+                    return
                 end
-
+                -- Read width fresh each call, don't mutate the layout table
                 local uis = vim.api.nvim_list_uis()[1]
-                if uis ~= nil then
-                    layout_config.size = uis.width
-                end
-
-                pcall(dapui.toggle, layout_config.index)
+                local size = uis and uis.width or 40
+                pcall(dapui.toggle, { layout = idx, size = size })
             end
 
-            local function close_debug_ui()
-                dapui.close()
+            local keymaps = {
+                { "<leader>dr", "repl",        "toggle repl" },
+                { "<leader>ds", "stacks",      "toggle stacks" },
+                { "<leader>dw", "watches",     "toggle watches" },
+                { "<leader>db", "breakpoints", "toggle breakpoints" },
+                { "<leader>dS", "scopes",      "toggle scopes" },
+                { "<leader>dc", "console",     "toggle console" },
+            }
+            for _, km in ipairs(keymaps) do
+                local lhs, panel, desc = km[1], km[2], km[3]
+                vim.keymap.set("n", lhs, function() toggle_panel(panel) end,
+                    { desc = "Debug: " .. desc })
             end
 
-            vim.keymap.set("n", "<leader>dr", function() toggle_debug_ui("repl") end, { desc = "Debug: toggle repl ui" })
-            vim.keymap.set("n", "<leader>ds", function() toggle_debug_ui("stacks") end,
-                { desc = "Debug: toggle stacks ui" })
-            vim.keymap.set("n", "<leader>dw", function() toggle_debug_ui("watches") end,
-                { desc = "Debug: toggle watches ui" })
-            vim.keymap.set("n", "<leader>db", function() toggle_debug_ui("breakpoints") end,
-                { desc = "Debug: toggle breakpoints ui" })
-            vim.keymap.set("n", "<leader>dS", function() toggle_debug_ui("scopes") end,
-                { desc = "Debug: toggle scopes ui" })
-            vim.keymap.set("n", "<leader>dc", function() toggle_debug_ui("console") end,
-                { desc = "Debug: toggle console ui" })
-            vim.keymap.set("n", "<leader>dC", function() close_debug_ui() end,
-                { desc = "Debug: toggle console ui" })
+            vim.keymap.set("n", "<leader>dC", function() dapui.close() end,
+                { desc = "Debug: close all UI" })
 
             vim.api.nvim_create_autocmd("BufEnter", {
-                group = "DapGroup",
+                group   = "DapGroup",
                 pattern = "*dap-repl*",
-                callback = function()
-                    vim.wo.wrap = true
-                end,
+                callback = function() vim.wo.wrap = true end,
             })
-
             vim.api.nvim_create_autocmd("BufWinEnter", create_nav_options("dap-repl"))
             vim.api.nvim_create_autocmd("BufWinEnter", create_nav_options("DAP Watches"))
 
             dapui.setup({
                 layouts = layouts,
-                enter = true,
+                enter   = true,
             })
 
-            dap.listeners.before.event_terminated.dapui_config = function()
-                dapui.close()
-            end
-            dap.listeners.before.event_exited.dapui_config = function()
-                dapui.close()
-            end
-
-            dap.listeners.after.event_output.dapui_config = function(_, body)
-                if body.category == "console" then
-                    dapui.eval(body.output) -- Sends stdout/stderr to Console
-                end
-            end
+            dap.listeners.before.event_terminated.dapui_config = function() dapui.close() end
+            dap.listeners.before.event_exited.dapui_config     = function() dapui.close() end
         end,
     },
 
@@ -153,30 +116,31 @@ return {
         },
         config = function()
             require("mason-nvim-dap").setup({
-                ensure_installed = {
-                    -- "delve",
-                },
+                ensure_installed    = {},
                 automatic_installation = true,
                 handlers = {
                     function(config)
                         require("mason-nvim-dap").default_setup(config)
                     end,
                     delve = function(config)
+                        -- Launch current file, no args
                         table.insert(config.configurations, 1, {
-                            args = function() return vim.split(vim.fn.input("args> "), " ") end,
-                            type = "delve",
-                            name = "file",
+                            type    = "delve",
+                            name    = "Launch file",
                             request = "launch",
                             program = "${file}",
                             outputMode = "remote",
                         })
+                        -- Launch current file, prompt for args
                         table.insert(config.configurations, 1, {
-                            args = function() return vim.split(vim.fn.input("args> "), " ") end,
-                            type = "delve",
-                            name = "file args",
+                            type    = "delve",
+                            name    = "Launch file (with args)",
                             request = "launch",
                             program = "${file}",
                             outputMode = "remote",
+                            args = function()
+                                return vim.split(vim.fn.input("args> "), " ")
+                            end,
                         })
                         require("mason-nvim-dap").default_setup(config)
                     end,

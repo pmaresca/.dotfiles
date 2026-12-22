@@ -1,3 +1,19 @@
+-- Neovim 0.12's ftplugin/lua.lua calls vim.treesitter.start() without pcall
+-- Patch it out before it can cause errors
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "lua",
+    callback = function(args)
+        -- no-op: our treesitter.lua plugin handles this
+    end,
+    -- Priority -1 ensures this runs before plugins but the real fix is below
+})
+
+-- Monkey-patch vim.treesitter.start to never throw
+local orig_ts_start = vim.treesitter.start
+vim.treesitter.start = function(bufnr, lang)
+    local ok = pcall(orig_ts_start, bufnr, lang)
+    return ok
+end
 require("pman.set")
 require("pman.remap")
 require("pman.lazy_init")
@@ -38,7 +54,6 @@ autocmd({"BufWritePre"}, {
 autocmd('BufEnter', {
     group = ThePmanGroup,
     callback = function()
-        require("material.functions").change_style("oceanic")
         vim.keymap.set("n", "<leader>mm", function() require("material.functions").toggle_style() end, { silent = true })
     end
 })
@@ -56,8 +71,19 @@ autocmd('LspAttach', {
         vim.keymap.set("n", "<leader>vrr", function() vim.lsp.buf.references() end, opts)
         vim.keymap.set("n", "<leader>vrn", function() vim.lsp.buf.rename() end, opts)
         vim.keymap.set("i", "<C-h>", function() vim.lsp.buf.signature_help() end, opts)
-        vim.keymap.set("n", "[d", function() vim.diagnostic.goto_next() end, opts)
-        vim.keymap.set("n", "]d", function() vim.diagnostic.goto_prev() end, opts)
+        -- Jump between diagnostics and show the message in a float
+        local function diagnostic_jump(count)
+            vim.diagnostic.jump({
+                count = count,
+                on_jump = function(_, bufnr)
+                    vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+                end,
+            })
+        end
+        vim.keymap.set("n", "[d", function() diagnostic_jump(-1) end, opts)
+        vim.keymap.set("n", "]d", function() diagnostic_jump(1) end, opts)
+        -- For visual selection formatting
+        vim.keymap.set('v', '<leader>f', function() vim.lsp.buf.format({ async = false, lsp_fallback = true }) end, opts)
     end
 })
 
@@ -122,4 +148,5 @@ vim.o.wrap = false
 vim.o.cursorline = true
 vim.o.autoindent = true
 vim.bo.autoindent = true
-
+-- COLORSCHEME
+vim.cmd.colorscheme('gruvbox-material')
