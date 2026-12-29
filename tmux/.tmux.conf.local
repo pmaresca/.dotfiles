@@ -321,7 +321,7 @@ tmux_conf_theme_clock_style="24"
 #   - false (default)
 # on macOS, this requires installing reattach-to-user-namespace, see README.md
 # on Linux, this requires xsel or xclip
-tmux_conf_copy_to_os_clipboard=false
+tmux_conf_copy_to_os_clipboard=true
 
 
 # -- user customizations -------------------------------------------------------
@@ -357,6 +357,9 @@ bind - split-window -v
 # enable vi keys.
 # START:vikeys
 setw -g mode-keys vi
+
+# explicit, because tmux_conf_copy_to_os_clipboard mangles the default D binding
+bind -T copy-mode-vi D send -X copy-pipe-end-of-line-and-cancel pbcopy
 # END:vikeys
 
 # -- tpm -----------------------------------------------------------------------
